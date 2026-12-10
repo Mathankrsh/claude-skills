@@ -1,0 +1,375 @@
+<title>Mathan's Work Queue</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one narrow work column. Quick-add bar, view tabs with counts, then a dense task list. */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --ink: #19202b; --muted: #5c6677; --line: #dce1e9;
+  --accent: #2c56c9; --accent-ink: #ffffff; --accent-soft: #e6ecfb;
+  --high: #c2410c; --med: #9a6a12; --low: #3f7a4d; --danger: #b42318; --done: #8a93a3;
+  --font-display: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151c; --surface: #191e27; --ink: #e5e9f0; --muted: #98a2b4; --line: #2a313d;
+  --accent: #82a0ff; --accent-ink: #0f1420; --accent-soft: #232c45;
+  --high: #fb923c; --med: #e8b949; --low: #7cc38b; --danger: #f97066; --done: #6c7587; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #191e27; --ink: #e5e9f0; --muted: #98a2b4; --line: #2a313d;
+  --accent: #82a0ff; --accent-ink: #0f1420; --accent-soft: #232c45;
+  --high: #fb923c; --med: #e8b949; --low: #7cc38b; --danger: #f97066; --done: #6c7587; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 64px; }
+.wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font: 600 1.6rem/1.2 var(--font-display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.date { font: 500 0.8rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); padding: 6px 12px; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; }
+button.ghost:hover { color: var(--ink); border-color: var(--line); }
+button.danger { color: var(--danger); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text], input[type=date], select, textarea { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; }
+textarea { resize: vertical; min-height: 60px; }
+.add { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.add-row { display: flex; gap: 8px; }
+.add-row input { flex: 1; }
+.hint { font-size: 0.8rem; color: var(--muted); }
+.hint code { font-family: var(--font-mono); font-size: 0.78rem; background: var(--accent-soft); padding: 1px 4px; border-radius: 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.grid label, .full label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; min-width: 0; }
+.full { display: flex; flex-direction: column; gap: 10px; }
+.form-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+nav button { display: inline-flex; gap: 6px; align-items: center; }
+nav button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.count { font: 500 0.75rem var(--font-mono); opacity: 0.75; font-variant-numeric: tabular-nums; }
+.tagbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 0.85rem; color: var(--muted); }
+.status { font-size: 0.85rem; color: var(--muted); }
+.status.err { color: var(--danger); }
+ul.tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+ul.tasks:empty { display: none; }
+.task { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); align-items: start; }
+.task:first-child { border-top: 0; }
+.task input[type=checkbox] { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--accent); cursor: pointer; }
+.body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.title { font-weight: 500; overflow-wrap: anywhere; }
+.task.is-done .title { text-decoration: line-through; color: var(--done); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8rem; }
+.pill { font: 500 0.72rem var(--font-mono); padding: 1px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.04em; }
+.p-high { color: var(--high); } .p-medium { color: var(--med); } .p-low { color: var(--low); }
+.due { color: var(--muted); font-family: var(--font-mono); font-size: 0.78rem; }
+.due.over { color: var(--danger); font-weight: 500; }
+.due.today { color: var(--accent); font-weight: 500; }
+.tag { background: var(--accent-soft); color: var(--ink); border: 0; border-radius: 4px; padding: 1px 7px; font: 500 0.76rem var(--font-mono); }
+.tag:hover { outline: 1px solid var(--accent); }
+.tag[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.link { color: var(--accent); text-decoration: none; font-size: 0.8rem; overflow-wrap: anywhere; }
+.link:hover { text-decoration: underline; }
+.notes { white-space: pre-wrap; color: var(--muted); font-size: 0.86rem; overflow-wrap: anywhere; }
+.src { font: 0.7rem var(--font-mono); color: var(--muted); }
+.acts { display: flex; gap: 2px; }
+.empty { text-align: center; color: var(--muted); padding: 32px 16px; border: 1px dashed var(--line); border-radius: 10px; }
+.empty strong { display: block; color: var(--ink); font-family: var(--font-display); font-size: 1.05rem; margin-bottom: 4px; }
+.task .full { grid-column: 1 / -1; }
+@media (max-width: 480px) { .task { grid-template-columns: auto 1fr; } .acts { grid-column: 2; } }
+@media (prefers-reduced-motion: no-preference) { .task { transition: background 0.15s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Work Queue</h1>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="date" id="today"></span>
+      <button id="install" hidden>Install as app</button>
+    </div>
+  </header>
+
+  <form class="add" id="add-form" autocomplete="off">
+    <div class="add-row">
+      <input type="text" id="add-title" placeholder="Add a task" aria-label="New task title" required>
+      <button type="submit" class="primary">Add</button>
+    </div>
+    <div class="hint">Type <code>#ooda</code> for a tag and <code>!high</code> for priority. <button type="button" class="ghost" id="more-btn" aria-expanded="false">More fields</button></div>
+    <div id="add-more" hidden></div>
+  </form>
+
+  <nav id="views" aria-label="Views"></nav>
+  <div class="tagbar" id="tagbar" hidden></div>
+  <div class="status" id="status" role="status">Loading tasks…</div>
+  <ul class="tasks" id="list"></ul>
+  <div class="empty" id="empty" hidden></div>
+</div>
+
+<script>
+(() => {
+  const PRI = { high: 0, medium: 1, low: 2 };
+  const VIEWS = [
+    ["open", "Open"], ["today", "Today"], ["upcoming", "Upcoming"], ["done", "Done"],
+  ];
+  const EMPTY = {
+    open: ["Nothing open", "Add a task above, or ask Claude to add one from any session."],
+    today: ["Nothing due today", "Tasks due today or overdue show here."],
+    upcoming: ["Nothing upcoming", "Tasks with a later due date show here."],
+    done: ["Nothing done yet", "Tick a task to move it here."],
+  };
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids) if (c) n.append(c);
+    return n;
+  };
+  const pad = (n) => String(n).padStart(2, "0");
+  const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  const today = () => ymd(new Date());
+  const parseYmd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const nowIso = () => new Date().toISOString();
+
+  let db = null, tasks = [], view = "open", tagFilter = null, editingId = null, confirmId = null;
+  const busy = new Set();
+  try { const v = localStorage.getItem("wq-view"); if (VIEWS.some(([k]) => k === v)) view = v; } catch (e) {}
+
+  $("today").textContent = new Date().toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+
+  function norm(id, d) {
+    d = d || {};
+    const links = Array.isArray(d.links) ? d.links.map((l) => typeof l === "string" ? { url: l } : (l && typeof l.url === "string" ? { url: l.url, label: typeof l.label === "string" ? l.label : "" } : null)).filter(Boolean) : [];
+    return {
+      id,
+      title: typeof d.title === "string" && d.title.trim() ? d.title : "(untitled)",
+      notes: typeof d.notes === "string" ? d.notes : "",
+      status: d.status === "done" ? "done" : "open",
+      due: typeof d.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.due) ? d.due : null,
+      priority: d.priority in PRI ? d.priority : "medium",
+      tags: Array.isArray(d.tags) ? d.tags.filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim()) : [],
+      links,
+      createdAt: typeof d.createdAt === "string" ? d.createdAt : "",
+      doneAt: typeof d.doneAt === "string" ? d.doneAt : "",
+      source: typeof d.source === "string" ? d.source : "",
+    };
+  }
+
+  function inView(t, v) {
+    const td = today();
+    if (v === "done") return t.status === "done";
+    if (t.status !== "open") return false;
+    if (v === "today") return !!t.due && t.due <= td;
+    if (v === "upcoming") return !!t.due && t.due > td;
+    return true;
+  }
+  function sortTasks(list, v) {
+    if (v === "done") return list.sort((a, b) => (b.doneAt || "").localeCompare(a.doneAt || ""));
+    return list.sort((a, b) => {
+      const ad = a.due || "9999", bd = b.due || "9999";
+      const td = today();
+      const ao = a.due && a.due <= td ? 0 : 1, bo = b.due && b.due <= td ? 0 : 1;
+      return ao - bo || PRI[a.priority] - PRI[b.priority] || ad.localeCompare(bd) || (a.createdAt || "").localeCompare(b.createdAt || "");
+    });
+  }
+
+  function dueLabel(due) {
+    const td = today();
+    const d = parseYmd(due);
+    const tm = new Date(); tm.setDate(tm.getDate() + 1);
+    const nice = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    if (due < td) return ["Overdue · " + nice, "over"];
+    if (due === td) return ["Today", "today"];
+    if (due === ymd(tm)) return ["Tomorrow", ""];
+    return [nice, ""];
+  }
+  function linkLabel(l) {
+    if (l.label) return l.label;
+    try {
+      const u = new URL(l.url);
+      let m;
+      if (/github\.com$/.test(u.hostname) && (m = u.pathname.match(/^\/[^/]+\/([^/]+)\/pull\/(\d+)/))) return m[1] + " PR #" + m[2];
+      if (/gitlab\.com$/.test(u.hostname) && (m = u.pathname.match(/merge_requests\/(\d+)/))) return "MR !" + m[1];
+      if (/notion\.(so|site)$/.test(u.hostname)) return "Notion";
+      return u.hostname.replace(/^www\./, "");
+    } catch (e) { return l.url; }
+  }
+
+  function parseQuick(text) {
+    let priority = null; const tags = [];
+    const title = text.replace(/(^|\s)!(high|med|medium|low)\b/gi, (_, s, p) => { p = p.toLowerCase(); priority = p === "med" ? "medium" : p; return s; })
+      .replace(/(^|\s)#([\w\-.:]+)/g, (_, s, t) => { tags.push(t); return s; })
+      .replace(/\s+/g, " ").trim();
+    return { title, priority, tags };
+  }
+  function parseLinks(text) {
+    return text.split("\n").map((s) => s.trim()).filter(Boolean).map((line) => {
+      const i = line.lastIndexOf("|");
+      if (i > -1) return { label: line.slice(0, i).trim(), url: line.slice(i + 1).trim() };
+      return { url: line };
+    }).filter((l) => l.url);
+  }
+  const linksToText = (links) => links.map((l) => l.label ? l.label + " | " + l.url : l.url).join("\n");
+
+  function fields(t, prefix) {
+    const id = (n) => prefix + "-" + n;
+    const wrap = el("div", { class: "full" });
+    const grid = el("div", { class: "grid" });
+    const pri = el("select", { id: id("priority") },
+      ...["high", "medium", "low"].map((p) => el("option", { value: p, text: p[0].toUpperCase() + p.slice(1), selected: (t ? t.priority : "medium") === p })));
+    grid.append(
+      el("label", {}, "Due", el("input", { type: "date", id: id("due"), value: t && t.due ? t.due : "" })),
+      el("label", {}, "Priority", pri),
+      el("label", {}, "Tags", el("input", { type: "text", id: id("tags"), placeholder: "ooda, PR-5229", value: t ? t.tags.join(", ") : "" })),
+    );
+    const notes = el("textarea", { id: id("notes"), rows: "2" }); notes.value = t ? t.notes : "";
+    const links = el("textarea", { id: id("links"), rows: "2", placeholder: "One per line. Optional label: Ticket | https://…" }); links.value = t ? linksToText(t.links) : "";
+    wrap.append(grid, el("label", {}, "Notes", notes), el("label", {}, "Links", links));
+    return wrap;
+  }
+  function readFields(prefix) {
+    const v = (n) => { const e = $(prefix + "-" + n); return e ? e.value : ""; };
+    return {
+      due: v("due") || null,
+      priority: v("priority") || "medium",
+      tags: v("tags").split(",").map((s) => s.trim().replace(/^#/, "")).filter(Boolean),
+      notes: v("notes").trim(),
+      links: parseLinks(v("links")),
+    };
+  }
+
+  function setStatus(msg, err) { const s = $("status"); s.textContent = msg || ""; s.className = "status" + (err ? " err" : ""); s.hidden = !msg; }
+
+  async function write(id, fn) {
+    if (!db) return setStatus("Can't save: the task store is not available in this view.", true);
+    if (busy.has(id)) return;
+    busy.add(id);
+    try { await fn(db.doc("tasks/" + id)); setStatus(""); }
+    catch (e) { setStatus(e && e.code === "quota_exceeded" ? "The task store is full. Delete old done tasks to make room." : "Couldn't save the change (" + ((e && e.code) || "error") + "). Try again.", true); }
+    finally { busy.delete(id); }
+  }
+
+  function render() {
+    const nav = $("views"); nav.replaceChildren();
+    for (const [k, label] of VIEWS) {
+      const n = tasks.filter((t) => inView(t, k) && (!tagFilter || t.tags.includes(tagFilter))).length;
+      nav.append(el("button", { type: "button", "aria-pressed": String(view === k), onclick: () => { view = k; editingId = null; try { localStorage.setItem("wq-view", k); } catch (e) {} render(); } }, label, el("span", { class: "count", text: String(n) })));
+    }
+    const tb = $("tagbar"); tb.replaceChildren();
+    if (tagFilter) {
+      tb.hidden = false;
+      tb.append("Tag:", el("button", { type: "button", class: "tag", "aria-pressed": "true", text: "#" + tagFilter, onclick: () => { tagFilter = null; render(); } }), el("button", { type: "button", class: "ghost", text: "Clear", onclick: () => { tagFilter = null; render(); } }));
+    } else tb.hidden = true;
+
+    const list = sortTasks(tasks.filter((t) => inView(t, view) && (!tagFilter || t.tags.includes(tagFilter))), view);
+    const ul = $("list"); ul.replaceChildren();
+    for (const t of list) ul.append(row(t));
+    const empty = $("empty");
+    if (!list.length && db) { const [h, p] = EMPTY[view]; empty.replaceChildren(el("strong", { text: tagFilter ? "No tasks with #" + tagFilter : h }), p); empty.hidden = false; }
+    else empty.hidden = true;
+  }
+
+  function row(t) {
+    const li = el("li", { class: "task" + (t.status === "done" ? " is-done" : "") });
+    const cb = el("input", { type: "checkbox", id: "chk-" + t.id, "aria-label": "Mark done: " + t.title, onchange: (e) => {
+      const done = e.target.checked;
+      write(t.id, (ref) => ref.update({ status: done ? "done" : "open", doneAt: done ? nowIso() : "", updatedAt: nowIso() }));
+    } });
+    cb.checked = t.status === "done";
+    if (editingId === t.id) {
+      const form = el("form", { class: "full", onsubmit: (e) => {
+        e.preventDefault();
+        const title = $("edit-title").value.trim(); if (!title) return;
+        const f = readFields("edit");
+        editingId = null;
+        write(t.id, (ref) => ref.update({ title, ...f, updatedAt: nowIso() }));
+        render();
+      } });
+      form.append(el("input", { type: "text", id: "edit-title", value: t.title, "aria-label": "Title", required: true }), fields(t, "edit"),
+        el("div", { class: "form-actions" }, el("button", { type: "button", text: "Cancel", onclick: () => { editingId = null; render(); } }), el("button", { type: "submit", class: "primary", text: "Save" })));
+      li.append(form);
+      setTimeout(() => { const i = $("edit-title"); if (i) i.focus(); });
+      return li;
+    }
+    const meta = el("div", { class: "meta" });
+    if (t.status === "open" && t.priority !== "medium") meta.append(el("span", { class: "pill p-" + t.priority, text: t.priority }));
+    if (t.due && t.status === "open") { const [txt, cls] = dueLabel(t.due); meta.append(el("span", { class: "due " + cls, text: txt })); }
+    if (t.status === "done" && t.doneAt) meta.append(el("span", { class: "due", text: "Done " + new Date(t.doneAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }));
+    for (const tag of t.tags) meta.append(el("button", { type: "button", class: "tag", text: "#" + tag, "aria-pressed": String(tagFilter === tag), onclick: () => { tagFilter = tagFilter === tag ? null : tag; render(); } }));
+    for (const l of t.links) {
+      if (/^https:\/\//i.test(l.url)) meta.append(el("a", { class: "link", href: l.url, target: "_blank", rel: "noopener noreferrer", text: "↗ " + linkLabel(l) }));
+      else meta.append(el("span", { class: "due", text: l.url }));
+    }
+    if (t.source === "claude") meta.append(el("span", { class: "src", text: "via Claude" }));
+    const body = el("div", { class: "body" }, el("div", { class: "title", text: t.title }));
+    if (meta.childNodes.length) body.append(meta);
+    if (t.notes) body.append(el("div", { class: "notes", text: t.notes }));
+    const acts = el("div", { class: "acts" });
+    if (confirmId === t.id) {
+      acts.append(el("button", { type: "button", class: "danger", text: "Delete", onclick: () => { confirmId = null; write(t.id, (ref) => ref.delete()); } }),
+        el("button", { type: "button", class: "ghost", text: "Keep", onclick: () => { confirmId = null; render(); } }));
+    } else {
+      acts.append(el("button", { type: "button", class: "ghost", text: "Edit", onclick: () => { editingId = t.id; confirmId = null; render(); } }),
+        el("button", { type: "button", class: "ghost", text: "Delete", "aria-label": "Delete " + t.title, onclick: () => { confirmId = t.id; render(); } }));
+    }
+    li.append(cb, body, acts);
+    return li;
+  }
+
+  // Add form
+  const more = $("add-more");
+  $("more-btn").addEventListener("click", (e) => {
+    const open = more.hidden;
+    if (open && !more.childNodes.length) more.append(fields(null, "add"));
+    more.hidden = !open; e.target.setAttribute("aria-expanded", String(open)); e.target.textContent = open ? "Fewer fields" : "More fields";
+  });
+  $("add-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const raw = $("add-title").value.trim(); if (!raw) return;
+    const q = parseQuick(raw); if (!q.title) return;
+    const f = more.childNodes.length ? readFields("add") : { due: null, priority: "medium", tags: [], notes: "", links: [] };
+    if (!f.due && view === "today") f.due = today();
+    const doc = {
+      title: q.title, notes: f.notes, status: "open", due: f.due,
+      priority: q.priority || f.priority, tags: [...new Set([...f.tags, ...q.tags])], links: f.links,
+      createdAt: nowIso(), updatedAt: nowIso(), doneAt: "", source: "app",
+    };
+    const id = "t-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await write(id, (ref) => ref.set(doc));
+    $("add-title").value = "";
+    if (!more.hidden) { more.replaceChildren(fields(null, "add")); }
+  });
+
+  render();
+
+  (async () => {
+    db = await claude.use("db");
+    if (!db) { setStatus("Sign in to claude.ai to load your tasks.", true); render(); return; }
+    let timer = setTimeout(() => setStatus("Can't reach the task store yet. Tasks may be out of date.", true), 10000);
+    db.collection("tasks").limit(1000).onSnapshot((snap) => {
+      tasks = snap.docs.map((d) => norm(d.id, d.data()));
+      if (!snap.metadata.fromCache && timer) { clearTimeout(timer); timer = null; setStatus(""); }
+      render();
+    }, (err) => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      setStatus("Tasks stopped syncing (" + err.code + "). Reload the page to reconnect.", true);
+    });
+  })();
+
+  (async () => {
+    try {
+      const desktop = await claude.use("desktop");
+      if (desktop && desktop.install && (await desktop.install.state()) === "available") {
+        const b = $("install"); b.hidden = false;
+        b.addEventListener("click", () => { desktop.install.request().then((r) => { if (r === "installed") b.hidden = true; }).catch(() => {}); });
+      }
+    } catch (e) {}
+  })();
+})();
+</script>
